@@ -42,7 +42,24 @@
           "isAccessMediaLocationEnabled": false
         }
       ],
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-video",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "O Teleprompter usa o microfone para gravar o áudio dos seus vídeos."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "O Teleprompter acessa sua galeria para salvar gravações e escolher vídeos para narrar.",
+          "cameraPermission": "O Teleprompter usa a câmera para gravar seus vídeos.",
+          "microphonePermission": "O Teleprompter usa o microfone para gravar o áudio dos seus vídeos."
+        }
+      ],
+      "expo-sharing",
+      "expo-asset"
     ]
   }
 }
