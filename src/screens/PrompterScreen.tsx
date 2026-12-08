@@ -1,17 +1,21 @@
 import type { CameraType, CameraView } from 'expo-camera';
 import { useKeepAwake } from 'expo-keep-awake';
 import { StatusBar } from 'expo-status-bar';
+import { useVideoPlayer } from 'expo-video';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CameraLayer } from '../camera/CameraLayer';
 import { useRecorder } from '../camera/useRecorder';
+import { pickVideo, type PickedVideo } from '../narration/pickVideo';
+import { useNarrationRecorder } from '../narration/useNarrationRecorder';
+import { VideoLayer } from '../narration/VideoLayer';
 import { DEFAULT_SCRIPT } from '../prompter/defaultScript';
 import { countWords, durationToPxPerSec, impliedWpm } from '../prompter/speed';
 import { TeleprompterOverlay } from '../prompter/TeleprompterOverlay';
 import { useScrollEngine } from '../prompter/useScrollEngine';
-import { layout, typography } from '../theme';
+import { layout, speed as speedRange, typography } from '../theme';
 import { Controls } from '../ui/Controls';
 import { Countdown } from '../ui/Countdown';
 import { ScriptEditorModal } from './ScriptEditorModal';
@@ -43,6 +47,13 @@ export function PrompterScreen() {
   const [countdown, setCountdown] = useState<number | null>(null);
   const [editorVisible, setEditorVisible] = useState(false);
 
+  /** `null` = filmando com a câmera; senão, narrando sobre este vídeo. */
+  const [video, setVideo] = useState<PickedVideo | null>(null);
+  // Mudo porque o som do alto-falante vazaria no microfone.
+  const player = useVideoPlayer(video?.uri ?? null, (created) => {
+    created.muted = true;
+  });
+
   const handleScrollComplete = useCallback(() => setIsScrolling(false), []);
   const engine = useScrollEngine(handleScrollComplete);
 
@@ -51,7 +62,10 @@ export function PrompterScreen() {
     setIsScrolling(false);
   }, [engine]);
 
-  const recorder = useRecorder(cameraRef, stopScrolling);
+  // Os dois hooks sempre rodam (regra dos hooks); a fonte escolhe qual vale.
+  const cameraRecorder = useRecorder(cameraRef, stopScrolling);
+  const narrationRecorder = useNarrationRecorder(player, stopScrolling);
+  const recorder = video ? narrationRecorder : cameraRecorder;
   // Desestruturado de propósito: estas referências são estáveis, enquanto o
   // objeto `recorder` muda a cada tique do cronômetro. Um efeito que dependa
   // do objeto inteiro reinicia seus timers sem parar durante a gravação.
@@ -153,6 +167,37 @@ export function PrompterScreen() {
   // de device em voo bem na hora de começar a gravar.
   const canToggleFacing = countdown === null && recorder.status === 'idle';
 
+  const handlePickVideo = useCallback(async () => {
+    try {
+      const picked = await pickVideo();
+      if (!picked) return;
+
+      engine.reset();
+      setIsScrolling(false);
+      setVideo(picked);
+      // O roteiro leva o mesmo tempo que o vídeo; o stepper continua livre.
+      if (picked.durationSec > 0) {
+        setDurationSec(
+          Math.min(
+            Math.max(Math.round(picked.durationSec), speedRange.minSec),
+            speedRange.maxSec
+          )
+        );
+      }
+    } catch (cause) {
+      Alert.alert(
+        'Não foi possível abrir o vídeo',
+        cause instanceof Error ? cause.message : 'Tente outro arquivo.'
+      );
+    }
+  }, [engine]);
+
+  const handleUseCamera = useCallback(() => {
+    engine.reset();
+    setIsScrolling(false);
+    setVideo(null);
+  }, [engine]);
+
   const handleSaveScript = useCallback((next: string) => {
     setScript(next);
     setEditorVisible(false);
@@ -172,13 +217,18 @@ export function PrompterScreen() {
     <View style={styles.container}>
       <StatusBar style="light" />
 
-      <CameraLayer
-        ref={cameraRef}
-        active={!editorVisible}
-        facing={facing}
-        onReady={() => {}}
-        onError={handleCameraError}
-      />
+      {/* A câmera é desmontada no modo vídeo para liberar o microfone. */}
+      {video ? (
+        <VideoLayer player={player} />
+      ) : (
+        <CameraLayer
+          ref={cameraRef}
+          active={!editorVisible}
+          facing={facing}
+          onReady={() => {}}
+          onError={handleCameraError}
+        />
+      )}
 
       <TeleprompterOverlay
         script={script}
@@ -215,6 +265,10 @@ export function PrompterScreen() {
         onRewind={handleRewind}
         onToggleFacing={handleToggleFacing}
         canToggleFacing={canToggleFacing}
+        videoDurationSec={video ? video.durationSec : null}
+        canChangeSource={canToggleFacing}
+        onPickVideo={handlePickVideo}
+        onUseCamera={handleUseCamera}
         onEditScript={() => setEditorVisible(true)}
       />
 

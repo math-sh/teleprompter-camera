@@ -34,6 +34,13 @@ type Props = {
    */
   canToggleFacing: boolean;
 
+  /** Duração do vídeo sendo narrado; `null` no modo câmera. */
+  videoDurationSec: number | null;
+  /** Falso durante contagem, gravação e salvamento. */
+  canChangeSource: boolean;
+  onPickVideo: () => void;
+  onUseCamera: () => void;
+
   onEditScript: () => void;
 };
 
@@ -54,12 +61,40 @@ export function Controls({
   onRewind,
   onToggleFacing,
   canToggleFacing,
+  videoDurationSec,
+  canChangeSource,
+  onPickVideo,
+  onUseCamera,
   onEditScript,
 }: Props) {
+  const isNarrating = videoDurationSec !== null;
+
   return (
     <View
       style={[styles.container, { paddingBottom: Math.max(bottomInset, 14) }]}
     >
+      {/* Fonte da tomada. Tocar em "Vídeo" já carregado troca o arquivo. */}
+      <View style={[styles.sources, !canChangeSource && styles.iconButtonDisabled]}>
+        <Pressable
+          onPress={onUseCamera}
+          disabled={!canChangeSource || !isNarrating}
+          style={[styles.source, !isNarrating && styles.sourceActive]}
+        >
+          <Text style={styles.secondaryText}>Câmera</Text>
+        </Pressable>
+        <Pressable
+          onPress={onPickVideo}
+          disabled={!canChangeSource}
+          style={[styles.source, isNarrating && styles.sourceActive]}
+        >
+          <Text style={styles.secondaryText}>
+            {isNarrating
+              ? `Vídeo ${formatDuration(videoDurationSec)} · trocar`
+              : 'Vídeo'}
+          </Text>
+        </Pressable>
+      </View>
+
       {/* Enquanto grava, os ajustes continuam disponíveis — corrigir a
           velocidade no meio de uma tomada é melhor que refazer a tomada. */}
       <View style={styles.steppers}>
@@ -118,18 +153,20 @@ export function Controls({
                   o cronômetro o ocupa durante a gravação — que é exatamente
                   quando a troca é proibida. O botão some em vez de ficar na
                   tela pedindo um toque que não faz nada. */}
-              <Pressable
-                onPress={onToggleFacing}
-                disabled={!canToggleFacing}
-                hitSlop={10}
-                style={({ pressed }) => [
-                  styles.iconButton,
-                  pressed && styles.iconButtonPressed,
-                  !canToggleFacing && styles.iconButtonDisabled,
-                ]}
-              >
-                <Text style={styles.iconGlyph}>⇄</Text>
-              </Pressable>
+              {isNarrating ? null : (
+                <Pressable
+                  onPress={onToggleFacing}
+                  disabled={!canToggleFacing}
+                  hitSlop={10}
+                  style={({ pressed }) => [
+                    styles.iconButton,
+                    pressed && styles.iconButtonPressed,
+                    !canToggleFacing && styles.iconButtonDisabled,
+                  ]}
+                >
+                  <Text style={styles.iconGlyph}>⇄</Text>
+                </Pressable>
+              )}
             </View>
           )}
         </View>
@@ -177,7 +214,9 @@ export function Controls({
       </View>
 
       {isSaving ? (
-        <Text style={styles.savingNote}>Salvando na galeria…</Text>
+        <Text style={styles.savingNote}>
+          {isNarrating ? 'Abrindo compartilhar…' : 'Salvando na galeria…'}
+        </Text>
       ) : null}
     </View>
   );
@@ -195,6 +234,21 @@ const styles = StyleSheet.create({
     backgroundColor: colors.panel,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.panelBorder,
+  },
+  sources: {
+    flexDirection: 'row',
+    alignSelf: 'center',
+    padding: 3,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+  },
+  source: {
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+    borderRadius: 999,
+  },
+  sourceActive: {
+    backgroundColor: 'rgba(255,255,255,0.22)',
   },
   steppers: {
     flexDirection: 'row',
