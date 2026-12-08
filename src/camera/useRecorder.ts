@@ -3,6 +3,8 @@ import { File } from 'expo-file-system';
 import { Asset } from 'expo-media-library';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { useElapsedSeconds } from '../ui/useElapsedSeconds';
+
 /** Teto de segurança por tomada. Evita encher o disco num take esquecido. */
 const MAX_DURATION_SEC = 600;
 
@@ -32,8 +34,8 @@ export function useRecorder(
   onStopped?: () => void
 ): Recorder {
   const [status, setStatus] = useState<RecorderStatus>('idle');
-  const [elapsedSec, setElapsedSec] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const elapsedSec = useElapsedSeconds(status === 'recording');
 
   // Guarda contra desmontar o componente no meio do salvamento.
   const mountedRef = useRef(true);
@@ -43,20 +45,6 @@ export function useRecorder(
       mountedRef.current = false;
     };
   }, []);
-
-  // Cronômetro da tomada. 1Hz na JS thread — irrelevante perto do encoder,
-  // e a rolagem não depende disto (ela vive na UI thread).
-  useEffect(() => {
-    if (status !== 'recording') return;
-
-    setElapsedSec(0);
-    const startedAt = Date.now();
-    const id = setInterval(() => {
-      setElapsedSec(Math.floor((Date.now() - startedAt) / 1000));
-    }, 500);
-
-    return () => clearInterval(id);
-  }, [status]);
 
   const start = useCallback(() => {
     const camera = cameraRef.current;
